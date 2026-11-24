@@ -163,6 +163,61 @@ user_profile_data = {
 }
 
 
+# botocore ships no project waiters. DescribeProject documents no errors, so a missing project is
+# expected to surface as ResourceNotFound or a ValidationException.
+project_data = {
+    "version": 2,
+    "waiters": {
+        "ProjectCreated": {
+            "description": "Wait until a SageMaker Project is created",
+            "delay": 10,
+            "maxAttempts": 60,
+            "operation": "DescribeProject",
+            "acceptors": [
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "CreateCompleted", "state": "success"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "CreateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "UpdateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteInProgress", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteCompleted", "state": "failure"},
+                {"matcher": "error", "expected": "ResourceNotFound", "state": "failure"},
+            ],
+        },
+        "ProjectUpdated": {
+            "description": "Wait until a SageMaker Project is updated",
+            "delay": 10,
+            "maxAttempts": 60,
+            "operation": "DescribeProject",
+            "acceptors": [
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "UpdateCompleted", "state": "success"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "UpdateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "CreateFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteFailed", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteInProgress", "state": "failure"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteCompleted", "state": "failure"},
+                {"matcher": "error", "expected": "ResourceNotFound", "state": "failure"},
+            ],
+        },
+        "ProjectDeleted": {
+            "description": "Wait until a SageMaker Project is deleted",
+            "delay": 10,
+            "maxAttempts": 60,
+            "operation": "DescribeProject",
+            "acceptors": [
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteCompleted", "state": "success"},
+                {"matcher": "error", "expected": "ResourceNotFound", "state": "success"},
+                {"matcher": "error", "expected": "ValidationException", "state": "success"},
+                {"matcher": "path", "argument": "ProjectStatus", "expected": "DeleteFailed", "state": "failure"},
+            ],
+        },
+    },
+}
+
+
+def project_model(name: str) -> Any:
+    return core_waiter.WaiterModel(waiter_config=project_data).get_waiter(name)
+
+
 def model_package_group_model(name: str) -> Any:
     return core_waiter.WaiterModel(waiter_config=model_package_group_data).get_waiter(name)
 
@@ -228,6 +283,20 @@ waiters_by_name = {
         space_model("SpaceDeleted"),
         core_waiter.NormalizedOperationMethod(sagemaker.describe_space),
     ),
+    **{
+        ("SageMaker", waiter_name): (
+            lambda sagemaker, waiter_name=waiter_name, model_name=model_name: core_waiter.Waiter(
+                waiter_name,
+                project_model(model_name),
+                core_waiter.NormalizedOperationMethod(sagemaker.describe_project),
+            )
+        )
+        for waiter_name, model_name in (
+            ("project_created", "ProjectCreated"),
+            ("project_updated", "ProjectUpdated"),
+            ("project_deleted", "ProjectDeleted"),
+        )
+    },
 }
 
 
